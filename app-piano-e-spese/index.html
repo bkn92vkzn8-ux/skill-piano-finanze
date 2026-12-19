@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Piano e spese">
+<meta name="theme-color" content="#f3f2f7">
+<title>Piano e spese</title>
+<meta name="claude:search" content="Taccuino da tasca per le finanze personali: segna le spese del mese contro un budget per categoria, segui il piano di rientro dei debiti mese per mese e modifica le impostazioni. Schede bianche su fondo grigio chiaro, accento viola, anello di avanzamento e barra a tre tab in basso, nello stile delle app di budget per telefono.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calmo e pratico, come un'app di budget da telefono: prima i numeri di oggi.
+   IDEA: schede bianche su fondo grigio chiaro, una fascia viola con anello di avanzamento, barre di budget per categoria.
+   PICTURE: grande cifra su scheda bianca (quanto resta: del mese o dei debiti) con le barre sotto.
+   COLOUR and TYPE: Manrope; fondo #f3f2f7, inchiostro #1c1330, viola #6a2fd6, lilla #ece5fb.
+   LAYOUT: una colonna da telefono, barra a tre tab in basso (Spese, Piano, Impostazioni), pulsante + Spesa fluttuante. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f2f7,#14111c);--ink:light-dark(#1c1330,#f1edf9);--sea:light-dark(#ece5fb,#2b2340);
+--soft:light-dark(#efeaf8,#2b2340);--line:light-dark(#e6e2ef,#322a48);--mag:light-dark(#6a2fd6,#b79dff);--on-mag:light-dark(#fff,#1c1330);
+--ok:light-dark(#3a9d5d,#6fd39a);--warn:light-dark(#c98a00,#ffb24a);--card:light-dark(#fff,#1f1a2c);--red:light-dark(#d23a58,#ff7d95)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip;
+padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 90px) env(safe-area-inset-left)}
+.wrap{max-width:1000px;margin:0 auto;padding:14px max(4vw,16px)}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:20;background:var(--bg);padding:8px 0}
+h1{font-size:22px;font-weight:800;margin:0;line-height:1.1;flex:1}
+h2{font-size:18px;margin:0 0 10px;font-weight:800}
+button{font:inherit;color:inherit;cursor:pointer}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:20px}
+.mon{display:flex;align-items:center;gap:4px}
+.mon b{min-width:118px;text-align:center;font-weight:600;text-transform:capitalize}
+:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.chip{font-size:12px;font-weight:600;background:var(--soft);padding:3px 10px;border-radius:20px;white-space:nowrap}
+/* menu (nascosto: la navigazione è nella barra in basso) */
+.menu{position:relative;flex:none}
+.mb{width:44px;height:44px;border-radius:12px;border:2px solid var(--ink);background:var(--card);display:grid;place-items:center;padding:0}
+.dd{position:absolute;top:52px;left:0;width:min(290px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.28);padding:6px;z-index:40}
+.dd button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:48px;padding:4px 12px;border-radius:10px;width:100%;text-align:left;font-weight:600;background:none;border:0}
+.dd button small{font-weight:400;font-size:13px;opacity:.7}
+.dd button:hover,.dd button[aria-current=page]{background:var(--soft)}
+.dd hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+/* comuni */
+.grid{display:grid;gap:18px;margin-top:8px}
+@media(min-width:820px){.grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.hero{background:var(--sea);border-radius:20px;padding:22px 20px}
+.hero small{font-weight:600;opacity:.8}
+.big{font-size:clamp(44px,13vw,64px);font-weight:800;line-height:1.02;margin:4px 0 2px;white-space:nowrap}
+.sub{font-size:15px}
+.meter{height:18px;border-radius:9px;background:var(--bg);margin:16px 0 6px;overflow:hidden;position:relative}
+.meter i{display:block;height:100%;border-radius:9px;background:var(--ok);transition:width .5s}
+.meter .day{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
+.legend{display:flex;justify-content:space-between;font-size:13px;gap:8px;flex-wrap:wrap}
+.cats{display:grid;gap:12px;margin-top:18px}
+.t{display:flex;justify-content:space-between;gap:8px;font-size:15px;flex-wrap:wrap}
+.t span:last-child{white-space:nowrap;font-weight:600}
+.bar{height:10px;border-radius:5px;background:var(--bg);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;border-radius:5px;transition:width .5s}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.dot{width:12px;height:12px;border-radius:50%}
+.list .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .n small{display:block;font-size:13px;opacity:.7}
+.list .a{font-weight:600;white-space:nowrap;text-align:right}
+.del{width:44px;height:44px;border:0;background:none;font-size:20px;opacity:.55}
+.empty{opacity:.7;padding:12px 0}
+.day-h{font-size:13px;font-weight:600;opacity:.7;margin:14px 0 2px;text-transform:capitalize}
+.tot{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.tot b{white-space:nowrap}
+.note,.muted{font-size:13px;opacity:.75}
+.neg{color:var(--red)!important}
+/* piano */
+.lines{background:var(--card);border-radius:14px;padding:10px 16px;border:1px solid var(--line)}
+.ln{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.ln:last-child{border:0}.ln span:last-child{white-space:nowrap;font-weight:600;text-align:right}
+.ln.tot2{font-size:17px;font-weight:800}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.kpi small{display:block;font-size:13px;opacity:.75}
+.kpi strong{font-size:clamp(24px,6vw,30px);font-weight:800;white-space:nowrap}
+.warn{background:var(--card);border-left:4px solid var(--red);padding:10px 12px;border-radius:8px;margin-top:10px;font-size:15px}
+.navm{display:flex;align-items:center;gap:8px;margin:18px 0 4px}
+.navm b{flex:1;text-align:center;font-size:20px;font-weight:800;text-transform:capitalize}
+.ins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:13px;opacity:.75;font-weight:600}
+tr.cur td{background:var(--sea);font-weight:600}
+tr[data-m]{cursor:pointer}
+section.blk{margin-top:22px}
+/* form */
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+label small{font-weight:400;opacity:.7}
+input{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-height:46px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid2 h3{grid-column:1/-1;margin:14px 0 0;font-size:16px}
+.row{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.btn{flex:1;min-height:50px;border-radius:14px;border:0;font-weight:800;font-size:17px;padding:0 16px}
+.pri{background:var(--ink);color:var(--bg)}.sec{background:var(--soft)}
+.desk{margin-top:18px;padding:16px;border-radius:16px;background:var(--soft)}
+.desk p{margin:4px 0;font-size:15px}
+/* spese: foglio e pulsanti */
+.fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 16px);height:58px;padding:0 30px;border:0;border-radius:29px;background:var(--mag);color:#fff;font-weight:800;font-size:18px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:5}
+.sheet{position:fixed;inset:0;background:rgba(10,20,26,.45);display:none;align-items:flex-end;justify-content:center;z-index:50}
+.sheet.on{display:flex}
+.box{background:var(--bg);width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom) + 20px)}
+.box label{margin-top:12px}
+.amt{font-size:34px;font-weight:800;text-align:center}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chipb{min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:600}
+.chipb[aria-pressed=true]{border-color:var(--ink);background:var(--sea)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 90px);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:60;max-width:92vw}
+.toast.on{display:flex}.toast button{border:0;background:none;color:var(--mag);font-weight:800;min-height:40px}
+@media(max-width:600px){.ins,.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.meter i,.bar i{transition:none}}
+/* stile app: schede bianche su grigio, accento viola, barra a tab */
+body{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}
+h1{font-size:28px}
+header{padding:14px 0 8px}
+.menu{display:none}
+.hero{background:var(--card);border-radius:20px;padding:0 0 18px;overflow:hidden;box-shadow:0 1px 2px rgba(40,20,90,.08)}
+.hero>*:not(.rev){margin-left:18px;margin-right:18px}
+.hero>:first-child:not(.rev){margin-top:18px}
+.hero small{opacity:.7}
+.rev{background:var(--mag);color:var(--on-mag);padding:16px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.rev b{font-size:20px;font-weight:800;display:block}
+.rvs{display:flex;gap:20px;margin-top:8px}
+.rvs span{font-size:13px;display:block}
+.rvs i{display:block;font-style:normal;font-size:18px;font-weight:800;white-space:nowrap}
+#ring{width:84px;height:84px;flex:none}
+.cn{display:flex;align-items:center;gap:10px}
+.ci{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:15px;flex:none}
+.panel,.lines,.kpi{border:0;box-shadow:0 1px 2px rgba(40,20,90,.08);border-radius:18px}
+.box{background:var(--card)}
+.pri{background:var(--mag);color:var(--on-mag)}
+.chipb[aria-pressed=true]{background:var(--sea);border-color:var(--mag)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--line);padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
+.tabs button{flex:1;max-width:200px;min-height:52px;border:0;background:none;display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;font-weight:600;color:var(--ink);opacity:.65}
+.tabs button[aria-current=page]{color:var(--mag);opacity:1}
+.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fab{left:auto;right:16px;transform:none;bottom:calc(env(safe-area-inset-bottom) + 84px);height:52px;padding:0 22px;font-size:16px;background:var(--mag);color:var(--on-mag)}
+.toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="menu"><button class="mb" id="mb" type="button" aria-label="Menu" aria-expanded="false" aria-controls="dd"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 5h16M3 11h16M3 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+    <nav class="dd" id="dd" hidden>
+      <button type="button" data-v="spese">Le mie spese<small>budget spese del mese</small></button>
+      <button type="button" data-act="add">+ Nuova spesa</button>
+      <hr>
+      <button type="button" data-v="piano">Piano di rientro<small>debiti, mese, cuscinetto</small></button>
+      <button type="button" data-v="piano" data-go="p-mesi">I 24 mesi</button>
+      <hr>
+      <button type="button" data-v="set">Impostazioni e budget</button>
+      <button type="button" data-v="set" data-go="desk" id="ddx">File Excel sul computer</button>
+    </nav></div>
+  <h1 id="ttl">Le mie spese</h1>
+  <span class="chip" id="sync">Collegamento…</span>
+</header>
+
+<!-- ============ SPESE ============ -->
+<main id="v-spese">
+  <div class="mon" style="justify-content:center;margin:2px 0 8px"><button class="ib" id="prev" aria-label="Mese precedente">‹</button><b id="mlabel"></b><button class="ib" id="next" aria-label="Mese successivo">›</button></div>
+  <div class="grid">
+    <section class="hero" aria-live="polite">
+      <div class="rev"><div><b id="rvm">Il mese in breve</b><div class="rvs"><span><i id="rv1">€ 0</i>spesi</span><span><i id="rv2">€ 0</i>budget</span></div></div><svg id="ring" viewBox="0 0 80 80" role="img" aria-label="Budget usato"><circle cx="40" cy="40" r="32" fill="none" stroke="currentColor" stroke-width="9" opacity=".28"/><circle id="ringc" cx="40" cy="40" r="32" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 201.06" transform="rotate(-90 40 40)"/><text id="ringt" x="40" y="45" text-anchor="middle" font-size="16" font-weight="800" fill="currentColor">0%</text></svg></div>
+      <small id="lefthead">Budget spese rimasto</small>
+      <div class="big" id="left">€ 0</div>
+      <div class="sub" id="leftsub"></div>
+      <div class="meter"><i id="mfill"></i><span class="day" id="mday"></span></div>
+      <div class="legend"><span id="spent"></span><span id="perday"></span></div>
+      <div class="cats" id="cats"></div>
+    </section>
+    <section class="panel">
+      <h2>Movimenti del mese</h2>
+      <div id="list"></div>
+      <div class="tot"><span>Totale del mese (va nell'Excel, colonna L, a mese chiuso)</span><b id="xl">€ 0</b></div>
+    </section>
+  </div>
+</main>
+
+<!-- ============ PIANO ============ -->
+<main id="v-piano" hidden>
+  <section class="hero">
+    <small>Debiti ancora da restituire</small>
+    <div class="big" id="pleft">€ 0</div>
+    <div class="sub" id="pleftsub"></div>
+    <div class="cats" id="debts"></div>
+  </section>
+  <div class="navm"><button class="ib" id="pprev" aria-label="Mese precedente">‹</button><b id="pmlabel"></b><button class="ib" id="pnext" aria-label="Mese successivo">›</button></div>
+  <div class="kpis">
+    <div class="kpi"><small>Alla compagna</small><strong id="kO">€ 0</strong><small id="kOs"></small></div>
+    <div class="kpi"><small>Al cuscinetto</small><strong id="kR">€ 0</strong><small id="kRs"></small></div>
+  </div>
+  <div class="lines" id="lines"></div>
+  <div id="warns"></div>
+  <div class="ins">
+    <label>Stipendio reale<input id="iB" inputmode="decimal" placeholder="stima"><small id="hB"></small></label>
+    <label>Dato davvero alla compagna<input id="iP" inputmode="decimal" placeholder="come suggerito"><small>Vuoto = la cifra suggerita</small></label>
+    <label id="wW">Bolletta pagata davvero<input id="iW" inputmode="decimal" placeholder="come prevista"><small id="hW"></small></label>
+    <label>Prelievo con la carta da rimborsare<input id="iAC" inputmode="decimal" placeholder="nessuno"><small>Contanti presi con la carta che tornano sull'addebito</small></label>
+  </div>
+  <section class="blk"><h2>Il cuscinetto, gradino per gradino</h2><div class="cats" id="steps"></div><p class="muted" id="stepnote"></p></section>
+  <section class="blk"><h2 id="p-mesi">I 24 mesi</h2><p class="muted" style="margin-top:-6px">Tocca un mese per aprirlo. * = stipendio stimato.</p>
+    <div class="scroll"><table><thead><tr><th>Mese</th><th>Stipendio</th><th>Spese</th><th>Disponibile</th><th>Compagna</th><th>Cuscinetto</th><th>Debiti</th></tr></thead><tbody id="tb"></tbody></table></div></section>
+</main>
+
+<!-- ============ IMPOSTAZIONI ============ -->
+<main id="v-set" hidden>
+  <p class="muted">Un solo posto per tutto: i budget delle spese e i numeri del piano usano gli stessi valori.</p>
+  <div class="grid2" id="setf"></div>
+  <div class="row"><button class="btn pri" id="setsave" type="button">Salva impostazioni</button></div>
+  <div class="desk" id="desk" hidden>
+    <h2 id="dtitle">File Excel sul computer</h2>
+    <p id="dtxt"></p>
+    <div class="row" id="drow"></div>
+    <p class="note" id="dstat" aria-live="polite"></p>
+  </div>
+  <p class="muted" style="margin-top:18px">I dati inseriti qui sono il riferimento: l'app installata sul computer li scrive nel file Excel (stipendio, compagna, bollette, prelievi, spese dei mesi chiusi e impostazioni). Le modifiche fatte a mano a quelle celle dell'Excel vengono sovrascritte.</p>
+</main>
+</div>
+
+<nav class="tabs" id="tabs" aria-label="Sezioni">
+  <button type="button" data-t="spese"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Spese</button>
+  <button type="button" data-t="piano"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Piano</button>
+  <button type="button" data-t="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 16h14"/><circle cx="9" cy="8" r="2.2"/><circle cx="15" cy="16" r="2.2"/></svg>Impostazioni</button>
+</nav>
+<button class="fab" id="fab">+ Spesa</button>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="stitle">
+  <form class="box" id="form">
+    <h2 id="stitle">Nuova spesa</h2>
+    <label for="amt">Importo (€)</label>
+    <input class="amt" id="amt" inputmode="decimal" autocomplete="off" placeholder="0,00" required>
+    <label>Categoria</label>
+    <div class="chips" id="chips"></div>
+    <label for="note">Nota (facoltativa)</label>
+    <input id="note" maxlength="60" placeholder="es. supermercato, pizza, benzina">
+    <label for="date">Giorno</label>
+    <input id="date" type="date">
+    <div class="row"><button type="button" class="btn sec" id="cancel">Annulla</button><button class="btn pri" type="submit">Aggiungi</button></div>
+  </form>
+</div>
+<div class="sheet" id="ask" role="dialog" aria-modal="true">
+  <div class="box"><h2 id="asktxt">Eliminare questa spesa?</h2>
+    <div class="row"><button class="btn sec" id="askno">No</button><button class="btn pri" id="askyes">Elimina</button></div></div>
+</div>
+<div class="toast" id="toast"><span id="ttxt"></span><button id="undo">Annulla</button></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur=v=>(v<0?"−":"")+"€ "+(Math.round(Math.abs(v)*100)/100).toLocaleString("it-IT",{minimumFractionDigits:Math.abs(v)%1?2:0,maximumFractionDigits:2});
+const eur0=v=>(v<0?"−":"")+"€ "+Math.abs(Math.round(v)).toLocaleString("it-IT");
+const pad=n=>String(n).padStart(2,"0");
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+const nowKey=()=>today().slice(0,7);
+const num=v=>v===null||v===undefined||v===""||isNaN(+v)?null:+v;
+const N0=v=>num(v)??0;
+const pnum=v=>{v=String(v).trim().replace(/€|\s/g,"");if(v==="")return null;if(v.includes(","))v=v.replace(/\./g,"").replace(",",".");const n=parseFloat(v);return isNaN(n)?undefined:n};
+
+// ---------- impostazioni (una sola fonte per spese e piano) ----------
+const SET=[
+ ["st","B4","Stipendio stimato","Entrate e casa"],["aff","B5","Affitto","Entrate e casa"],
+ ["cibo","B11","Spesa cibo a settimana","Spese di vita (budget)"],["tel","B12","Telefono","Spese di vita (budget)"],["sv","B13","Svago","Spese di vita (budget)"],["alt","B14","Altre spese (stima)","Spese di vita (budget)"],
+ ["treno","B52","Abbonamento treno (aggiunto il 1° del mese)","Abbonamenti"],["claude","B53","Abbonamento Claude Pro (aggiunto il 1° del mese)","Abbonamenti"],
+ ["inps","B6","Debito INPS residuo","Debiti"],["ri","B7","Rata INPS","Debiti"],["rp","B8","Rata prestito","Debiti"],["np","B9","Rate prestito da dicembre 2026","Debiti","n"],["comp","B10","Debito verso la compagna","Debiti"],["pc","B19","Quota dell'avanzo alla compagna","Debiti","%"],
+ ["bn","B16","Bolletta bimestrale normale","Bollette"],["be","B17","Bolletta bimestrale estiva","Bollette"],["ne","B18","Bollette estive all'anno","Bollette","n"],["fb0","B20","Fondo bollette di partenza","Bollette"],
+ ["cu0","B21","Cuscinetto di partenza","Cuscinetto"],["g1","B22","Obiettivo fondo per lasciare la carta","Cuscinetto"],["g2","B23","Obiettivo fondo emergenze","Cuscinetto"],
+ ["lim","B15","Limite carta di credito","Carta di credito"],["cx","B42","Prelievo con la carta al mese (solo se torni a farlo)","Carta di credito"],["cp","B43","Commissione prelievo","Carta di credito","%"],["cmin","B44","Commissione minima","Carta di credito"],["ctan","B45","Interessi annui (TAN)","Carta di credito","%"],["cdays","B46","Giorni prelievo → addebito","Carta di credito","n"]];
+const OPT=["cx","cp","cmin","ctan","cdays"];
+const DEF={st:1800,aff:500,inps:400,ri:200,rp:150,np:20,comp:1000,pc:.7,cibo:70,tel:20,sv:150,alt:250,treno:50,claude:20,bn:120,be:200,ne:2,fb0:0,lim:1000,cx:null,cp:null,cmin:null,ctan:null,cdays:null,cu0:0,g1:1000,g2:3000};
+let P={settings:{...DEF},months:{},updated:0};
+const SS=()=>({...DEF,...P.settings});
+
+// ---------- spese ----------
+const CATS=[{k:"cibo",n:"Spesa cibo",c:"#3a9d5d",g:"🛒"},{k:"svago",n:"Svago",c:"#e0559b",g:"🎉"},{k:"tel",n:"Telefono",c:"#2b7bb9",g:"📞"},{k:"altro",n:"Altre spese",c:"#c27a3a",g:"🧩"},{k:"abb",n:"Abbonamenti",c:"#6a2fd6",g:"🔁"}];
+const FIX=[{k:"treno",n:"Abbonamento treno"},{k:"claude",n:"Abbonamento Claude Pro"}];
+const bud=k=>{const s=SS();return k==="cibo"?Math.round(s.cibo*52/12):k==="svago"?s.sv:k==="tel"?s.tel:k==="altro"?s.alt:N0(s.treno)+N0(s.claude)};
+let cur=nowKey(),items=[],skip=[],sel="cibo",totals={};
+let db=null,uid=null,unsub=null,mode="local",lastDel=null,pendingDel=null,timer=null,gotPiano=false,gotTotals=false;
+function monthLabel(m){const [y,mo]=m.split("-").map(Number);return new Date(y,mo-1,1).toLocaleDateString("it-IT",{month:"long",year:"numeric"})}
+function shift(m,d){let [y,mo]=m.split("-").map(Number);mo+=d;if(mo<1){mo=12;y--}if(mo>12){mo=1;y++}return y+"-"+pad(mo)}
+function renderSpese(){
+  $("mlabel").textContent=monthLabel(cur);
+  const tot=CATS.reduce((s,c)=>s+bud(c.k),0),by={};CATS.forEach(c=>by[c.k]=0);
+  let spent=0;items.forEach(i=>{by[i.cat]=(by[i.cat]||0)+i.amt;spent+=i.amt});
+  const left=tot-spent,pct=tot?spent/tot:0;
+  $("left").textContent=eur(left);$("left").style.color=left<0?"var(--red)":"";
+  $("lefthead").textContent="Budget spese rimasto a "+monthLabel(cur).split(" ")[0];
+  $("leftsub").textContent=(left<0?"Hai superato il budget di "+eur(-left)+": riduci lo svago.":"su "+eur(tot)+" di budget del mese")+" · non è il saldo del conto";
+  const f=$("mfill");f.style.width=Math.min(100,pct*100)+"%";f.style.background=pct>=1?"var(--red)":pct>=.85?"var(--warn)":"var(--ok)";
+  $("ringc").setAttribute("stroke-dasharray",(Math.min(1,pct)*201.06).toFixed(1)+" 201.06");$("ringt").textContent=Math.round(pct*100)+"%";
+  {const mn=monthLabel(cur).split(" ")[0];$("rvm").textContent=mn[0].toUpperCase()+mn.slice(1)+" in breve"}$("rv1").textContent=eur0(spent);$("rv2").textContent=eur0(tot);
+  const [y,mo]=cur.split("-").map(Number),dim=new Date(y,mo,0).getDate(),isNow=cur===nowKey(),dnow=isNow?new Date().getDate():null;
+  $("mday").style.display=isNow?"block":"none";if(isNow)$("mday").style.left=(dnow/dim*100)+"%";
+  $("spent").textContent="Spesi "+eur(spent);
+  $("perday").textContent=isNow&&left>0?"Puoi spendere circa "+eur(Math.floor(left/(dim-dnow+1)))+" al giorno":"";
+  $("cats").innerHTML=CATS.map(c=>{const s=by[c.k]||0,b=bud(c.k),r=b-s,w=b?Math.min(100,s/b*100):(s?100:0);
+    return `<div><div class="t"><span class="cn"><span class="ci" style="background:${c.c}" aria-hidden="true">${c.g}</span>${esc(c.n)}</span><span>${r<0?"sforato di "+eur(-r):"restano "+eur(r)}</span></div><div class="bar"><i style="width:${w}%;background:${r<0?"var(--red)":c.c}"></i></div></div>`}).join("");
+  const sorted=[...items].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+  if(!sorted.length)$("list").innerHTML='<p class="empty">Nessuna spesa in questo mese. Tocca <b>+ Spesa</b> per segnare la prima.</p>';
+  else{let h="",lastD="";sorted.forEach(i=>{const c=CATS.find(x=>x.k===i.cat)||CATS[3];
+      if(i.date!==lastD){if(lastD)h+="</ul>";lastD=i.date;const d=new Date(i.date+"T12:00:00");h+=`<div class="day-h">${esc(d.toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"}))}</div><ul class="list">`}
+      h+=`<li><span class="dot" style="background:${c.c}"></span><span class="n">${esc(i.note||c.n)}<small>${esc(c.n)}</small></span><span class="a">${eur(i.amt)}</span><button class="del" data-id="${esc(i.id)}" aria-label="Elimina spesa">×</button></li>`});
+    $("list").innerHTML=h+"</ul>"}
+  $("xl").textContent=eur(spent);
+}
+function chips(){$("chips").innerHTML=CATS.map(c=>`<button type="button" class="chipb" data-k="${c.k}" aria-pressed="${c.k===sel}">${esc(c.n)}</button>`).join("")}
+
+// ---------- piano ----------
+const MN=["Gen","Feb","Mar","Apr","Mag","Giu","Lug","Ago","Set","Ott","Nov","Dic"];
+const MONTHS=Array.from({length:24},(_,i)=>{const y=2026+Math.floor((11+i)/12),m=(11+i)%12;return{key:y+"-"+pad(m+1),label:MN[m]+" "+y,long:new Date(y,m,1).toLocaleDateString("it-IT",{month:"long",year:"numeric"})}});
+const BILL={2:"bn",4:"bn",6:"bn",8:"be",10:"be",12:"bn",14:"bn",16:"bn",18:"bn",20:"be",22:"be"};
+// Spese reali di un mese: solo per mesi chiusi con spese registrate (come la colonna L dell'Excel)
+const realL=k=>k<nowKey()&&totals[k]>0?Math.round(totals[k]*100)/100:null;
+function calc(pl,Lf){
+  const s={...DEF,...pl.settings},o=[];
+  const acc=(s.bn*(6-s.ne)+s.be*s.ne)/12,H=s.cibo*52/12,K=s.alt+N0(s.treno)+N0(s.claude);
+  const cost=N0(s.cx)===0?0:Math.max(N0(s.cp)*s.cx,N0(s.cmin))+s.cx*N0(s.ctan)*N0(s.cdays)/365;
+  let p=null;
+  MONTHS.forEach((mo,i)=>{
+    const d=pl.months[mo.key]||{},r={key:mo.key,label:mo.label,long:mo.long,i};
+    r.Bin=num(d.B);r.C=r.Bin??s.st;r.D=s.aff;
+    r.E=Math.min(s.ri,p?p.S:s.inps);r.F=Math.min(s.rp,p?p.T:s.rp*s.np);r.G=acc;
+    r.Mb=H+s.tel+s.sv+K;r.Lin=Lf?Lf(mo.key):null;r.M=r.Lin??r.Mb;
+    r.ACin=num(d.AC);r.AC=r.ACin??((p?p.Z:0)>=s.g1?0:cost);
+    r.N=r.C-r.D-r.E-r.F-r.G-r.M-r.AC;
+    r.O=Math.min(p?p.U:s.comp,Math.floor(Math.max(0,r.N)*s.pc/10)*10);
+    r.Pin=num(d.P);r.Q=r.Pin??r.O;r.R=r.N-r.Q;
+    r.S=(p?p.S:s.inps)-r.E;r.T=(p?p.T:s.rp*s.np)-r.F;r.U=(p?p.U:s.comp)-r.Q;
+    r.V=BILL[i]?s[BILL[i]]:null;r.Win=num(d.W);
+    r.X=(p?p.X:s.fb0)+r.G-(r.Win??N0(r.V));r.Y=(p?p.Y:s.cu0)+r.R;
+    r.Z=Math.min(s.g1,Math.max(0,r.Y));r.AA=Math.min(s.g2,Math.max(0,r.Y-r.Z));r.AB=Math.max(0,r.Y-r.Z-r.AA);
+    o.push(r);p=r;});
+  const endOf=f=>{const c=o.filter(f).length;return c>=24?null:o[c]};
+  const after=f=>{const c=o.filter(f).length;return c?o[24-c]:null};
+  return{rows:o,s,start:{inps:s.inps,prest:s.rp*s.np,comp:s.comp},endComp:endOf(r=>r.U>0),endPrest:endOf(r=>r.T>0),endInps:endOf(r=>r.S>0),card:after(r=>r.Z>=s.g1),inv:after(r=>r.AB>0),red:o.filter(r=>r.N<0)};
+}
+window.__calc=calc;
+let ci=Math.max(0,MONTHS.findIndex(m=>m.key>=nowKey()));if(MONTHS[23].key<nowKey())ci=23;
+function renderPiano(){
+  const res=calc(P,realL),R=res.rows,r=R[ci],s=res.s;
+  const start=res.start.inps+res.start.prest+res.start.comp;
+  $("pleft").textContent=eur0(r.S+r.T+r.U);
+  $("pleftsub").textContent="a fine "+r.long+" · all'inizio del piano "+eur0(start);
+  $("debts").innerHTML=[["INPS",r.S,res.start.inps,res.endInps],["Prestito",r.T,res.start.prest,res.endPrest],["Compagna",r.U,res.start.comp,res.endComp]].map(([n,v,t,e])=>
+    `<div><div class="t"><span>${n}: resta <b>${eur0(v)}</b></span><span>${v<=0?"chiuso":"finisce "+(e?esc(e.long):"oltre il piano")}</span></div><div class="bar"><i style="width:${t?Math.min(100,(1-v/t)*100).toFixed(1):100}%;background:var(--mag)"></i></div></div>`).join("");
+  $("pmlabel").textContent=r.long;$("pprev").disabled=ci===0;$("pnext").disabled=ci===23;
+  $("kO").textContent=eur0(r.Q);$("kOs").textContent=r.Pin!==null?"dato davvero (suggerito "+eur0(r.O)+")":r.U<=0&&r.Q===0?"debito chiuso":"suggerito: "+Math.round(s.pc*100)+"% dell'avanzo";
+  $("kR").textContent=eur0(r.R);$("kR").classList.toggle("neg",r.R<0);$("kRs").textContent="totale "+eur0(r.Y);
+  const L=[["Stipendio"+(r.Bin===null?" (stima)":""),r.C],["Affitto",-r.D],["Rata INPS",-r.E],["Rata prestito",-r.F],["Da mettere da parte per le bollette",-r.G],[r.Lin!==null?"Spese di vita (reali, da 'Le mie spese')":"Spese di vita (budget, abbonamenti compresi)",-r.M]];
+  if(r.AC)L.push([r.ACin!==null?"Prelievo con la carta da rimborsare":"Costo prelievo con la carta",-r.AC]);
+  $("lines").innerHTML=L.filter(x=>x[1]!==0||x[0].startsWith("Stip")).map(([a,b])=>`<div class="ln"><span>${esc(a)}</span><span>${b<0?"− "+eur0(-b):eur0(b)}</span></div>`).join("")+
+    `<div class="ln tot2"><span>Disponibile</span><span class="${r.N<0?"neg":""}">${eur0(r.N)}</span></div>`;
+  const w=[];
+  if(r.N<0)w.push("Questo mese i soldi non bastano: mancano "+eur0(-r.N)+". Prima voce da tagliare: lo svago, poi le altre spese. Mai affitto, INPS o prestito.");
+  if(r.Lin!==null&&r.Lin<r.Mb*.6)w.push("A "+r.long+" hai registrato solo "+eur0(r.Lin)+" di spese, contro un budget di "+eur0(r.Mb)+". Se mancano spese (contanti, carta prima di iniziare a segnarle), aggiungile in 'Le mie spese': altrimenti il piano ti dice di dare più soldi di quelli che hai.");
+  if(r.X<0)w.push("Il fondo bollette va sotto zero ("+eur0(r.X)+"): la bolletta supera quello che hai messo da parte.");
+  $("warns").innerHTML=w.map(t=>`<div class="warn">${esc(t)}</div>`).join("");
+  const d=P.months[r.key]||{};
+  [["iB","B"],["iP","P"],["iW","W"],["iAC","AC"]].forEach(([id,k])=>{const e=$(id);if(document.activeElement!==e)e.value=d[k]??""});
+  $("hB").textContent="Vuoto = stima di "+eur0(s.st);
+  $("wW").hidden=r.V===null&&num(d.W)===null;$("hW").textContent=r.V!==null?"Prevista "+eur0(r.V)+(BILL[r.i]==="be"?" (estiva)":""):"";
+  $("steps").innerHTML=[["1) Fondo per lasciare la carta",r.Z,s.g1,res.card,"poi paghi tutto col bancomat"],["2) Fondo emergenze",r.AA,s.g2,null,"guasti, visite, mesi più magri"],["3) Risparmi da investire",r.AB,0,res.inv,"oltre i primi due gradini"]].map(([n,v,t,e,h])=>
+    `<div><div class="t"><span><b>${n}</b> · ${h}</span><span>${eur0(v)}${t?" di "+eur0(t):""}</span></div>${t?`<div class="bar" style="background:var(--soft)"><i style="width:${Math.min(100,Math.max(0,v/t*100)).toFixed(1)}%;background:var(--ok)"></i></div>`:""}<div class="muted">${e?"Raggiunto: "+esc(e.long):t?"Entro novembre 2028 non si raggiunge":"Non ancora"}</div></div>`).join("");
+  $("stepnote").textContent="Fondo bollette a fine "+r.long+": "+eur0(r.X)+". Mesi in rosso nel piano: "+(res.red.length?res.red.map(x=>x.label).join(", "):"nessuno")+".";
+  $("tb").innerHTML=R.map(x=>`<tr data-m="${x.i}" class="${x.i===ci?"cur":""}"><td>${esc(x.label)}</td><td>${eur0(x.C)}${x.Bin===null?"*":""}</td><td>${eur0(x.M)}${x.Lin===null?"":" ✓"}</td><td class="${x.N<0?"neg":""}">${eur0(x.N)}</td><td>${eur0(x.Q)}</td><td class="${x.Y<0?"neg":""}">${eur0(x.Y)}</td><td>${eur0(x.S+x.T+x.U)}</td></tr>`).join("");
+}
+function renderSet(){
+  const s=SS();let g="";
+  $("setf").innerHTML=SET.map(([k,,l,grp,t])=>{const h=grp!==g?`<h3>${esc(grp)}</h3>`:"";g=grp;
+    const v=s[k]===null||s[k]===undefined?"":t==="%"?Math.round(s[k]*1000)/10:s[k];
+    return h+`<label>${esc(l)}${t==="%"?" (%)":t==="n"?"":" (€)"}<input id="s_${k}" inputmode="decimal" value="${esc(v)}"></label>`}).join("")+
+    `<p class="muted" style="grid-column:1/-1">Spesa cibo: € ${esc(s.cibo)} a settimana = circa ${eur0(s.cibo*52/12)} al mese. Gli abbonamenti si aggiungono da soli alle spese il 1° di ogni mese: metti 0 per smettere. Le celle della carta vanno compilate solo se torni a prelevare contanti con la carta.</p>`;
+}
+
+// ---------- viste e menu ----------
+let view="spese";
+function show(v,go){
+  view=v;["spese","piano","set"].forEach(x=>$("v-"+x).hidden=x!==v);
+  $("fab").hidden=v!=="spese";
+  $("ttl").textContent=v==="spese"?"Le mie spese":v==="piano"?"Piano di rientro":"Impostazioni";
+  document.querySelectorAll("#dd [data-v]").forEach(b=>{if(!b.dataset.go)b.setAttribute("aria-current",b.dataset.v===v?"page":"false")});
+  document.querySelectorAll("#tabs [data-t]").forEach(b=>b.setAttribute("aria-current",b.dataset.t===v?"page":"false"));
+  if(v==="piano")renderPiano();if(v==="set")renderSet();
+  if(go){const t=$(go);if(t)setTimeout(()=>t.scrollIntoView({behavior:"smooth",block:"start"}),30)}else scrollTo({top:0});
+  try{history.replaceState(null,"","#"+v)}catch(e){}
+}
+{const mb=$("mb"),dd=$("dd");const close=()=>{dd.hidden=true;mb.setAttribute("aria-expanded","false")};
+  mb.addEventListener("click",e=>{e.stopPropagation();if(!dd.hidden){close();return}$("ddx").hidden=$("desk").hidden;dd.hidden=false;mb.setAttribute("aria-expanded","true");dd.querySelector("button").focus()});
+  document.addEventListener("click",e=>{if(!dd.hidden&&!e.target.closest(".menu"))close()});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!dd.hidden){close();mb.focus()}});
+  dd.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;close();if(b.dataset.act==="add"){if(view!=="spese")show("spese");openSheet();return}show(b.dataset.v,b.dataset.go)});}
+window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(["spese","piano","set"].includes(h)&&h!==view)show(h)});
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(b)show(b.dataset.t)});
+
+// ---------- salvataggio ----------
+const LK="spese_v1",LP="piano_e_spese_v1";
+function localAll(){try{return JSON.parse(localStorage.getItem(LK)||"{}")}catch(e){return{}}}
+function localSave(o){try{localStorage.setItem(LK,JSON.stringify(o))}catch(e){}}
+const col=()=>db.collection("data/users/"+uid);
+const monthDoc=m=>col().doc("m-"+m);
+let writing=Promise.resolve();
+function saveMonth(m,list,sk){
+  if(sk===undefined)sk=m===cur?skip:[];
+  totals[m]=list.reduce((s,i)=>s+(+i.amt||0),0);
+  if(mode==="db"){writing=writing.then(()=>monthDoc(m).set({items:list,skip:sk})).then(()=>{$("sync").textContent="Salvato"}).catch(e=>{$("sync").textContent="Non salvato ("+(e&&e.code||"errore")+")"});scheduleExcel();return writing}
+  const o=localAll();o[m]=list;o["skip-"+m]=sk;localSave(o);scheduleExcel();return Promise.resolve();
+}
+let pT=null;
+function savePiano(){
+  P.updated=Date.now();try{localStorage.setItem(LP,JSON.stringify(P))}catch(e){}
+  clearTimeout(pT);pT=setTimeout(()=>{if(mode==="db")writing=writing.then(()=>col().doc("piano").set(JSON.parse(JSON.stringify(P)))).then(()=>{$("sync").textContent="Salvato"}).catch(e=>{$("sync").textContent="Non salvato ("+(e&&e.code||"errore")+")"})},600);
+  scheduleExcel();
+}
+function autoFix(){
+  const s=SS();if(cur<"2026-12"||cur>nowKey())return;
+  const add=FIX.filter(f=>N0(s[f.k])>0&&!skip.includes(f.k)&&!items.some(i=>i.auto===f.k));if(!add.length)return;
+  add.forEach(f=>items.push({id:Date.now().toString(36)+f.k,amt:Math.round(N0(s[f.k])*100)/100,cat:"abb",note:f.n,date:cur+"-01",ts:Date.now(),auto:f.k}));
+  items=[...items];renderSpese();saveMonth(cur,items);
+}
+function loadMonth(){
+  if(unsub){unsub();unsub=null}items=[];skip=[];renderSpese();
+  if(mode!=="db"){const o=localAll();items=o[cur]||[];skip=o["skip-"+cur]||[];renderSpese();autoFix();return}
+  clearTimeout(timer);timer=setTimeout(()=>{$("sync").textContent="Archivio lento: controlla la connessione"},10000);
+  const m=cur;
+  unsub=monthDoc(m).onSnapshot(sn=>{if(m!==cur)return;
+    if(!sn.metadata.fromCache){clearTimeout(timer);$("sync").textContent="Salvato sul tuo account"}
+    const d=sn.exists?sn.data():null;items=d&&Array.isArray(d.items)?d.items.map(x=>({...x})):[];skip=d&&Array.isArray(d.skip)?[...d.skip]:[];
+    totals[m]=items.reduce((s,i)=>s+(+i.amt||0),0);renderSpese();if(view==="piano")renderPiano();
+    if(!sn.metadata.fromCache&&gotPiano)autoFix();
+  },e=>{clearTimeout(timer);$("sync").textContent="Archivio non raggiungibile ("+e.code+")"});
+}
+
+// ---------- eventi spese ----------
+function openSheet(){$("amt").value="";$("note").value="";$("date").value=cur===nowKey()?today():cur+"-01";chips();$("sheet").classList.add("on");setTimeout(()=>$("amt").focus(),50)}
+function closeSheet(){$("sheet").classList.remove("on")}
+$("fab").addEventListener("click",openSheet);
+$("cancel").addEventListener("click",closeSheet);
+$("sheet").addEventListener("click",e=>{if(e.target.id==="sheet")closeSheet()});
+$("chips").addEventListener("click",e=>{const b=e.target.closest(".chipb");if(!b)return;sel=b.dataset.k;chips()});
+$("form").addEventListener("submit",e=>{
+  e.preventDefault();const amt=pnum($("amt").value);
+  if(!(amt>0)){$("amt").focus();$("amt").select();return}
+  const date=$("date").value||today(),m=date.slice(0,7);
+  const it={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),amt:Math.round(amt*100)/100,cat:sel,note:$("note").value.trim().slice(0,60),date,ts:Date.now()};
+  closeSheet();
+  if(m===cur){items=[...items,it];renderSpese();saveMonth(cur,items)}
+  else if(mode==="db"){monthDoc(m).get().then(s=>{const dd=s.exists?s.data():{};const l=Array.isArray(dd.items)?dd.items.map(x=>({...x})):[];l.push(it);return saveMonth(m,l,Array.isArray(dd.skip)?dd.skip:[])}).then(()=>{cur=m;loadMonth()})}
+  else{const o=localAll();(o[m]=o[m]||[]).push(it);localSave(o);cur=m;loadMonth()}
+  toast("Aggiunta "+eur(it.amt),null);
+});
+$("list").addEventListener("click",e=>{const b=e.target.closest(".del");if(!b)return;pendingDel=b.dataset.id;
+  const i=items.find(x=>x.id===pendingDel);$("asktxt").textContent="Eliminare "+(i?eur(i.amt)+" ("+(i.note||(CATS.find(c=>c.k===i.cat)||CATS[3]).n)+")":"questa spesa")+"?";$("ask").classList.add("on")});
+$("askno").addEventListener("click",()=>{$("ask").classList.remove("on");pendingDel=null});
+$("askyes").addEventListener("click",()=>{$("ask").classList.remove("on");
+  const i=items.find(x=>x.id===pendingDel);if(!i)return;lastDel={item:i,month:cur};
+  if(i.auto&&!skip.includes(i.auto))skip=[...skip,i.auto];
+  items=items.filter(x=>x.id!==pendingDel);renderSpese();saveMonth(cur,items);
+  toast("Spesa eliminata",()=>{if(lastDel&&lastDel.month===cur){if(lastDel.item.auto)skip=skip.filter(k=>k!==lastDel.item.auto);items=[...items,lastDel.item];renderSpese();saveMonth(cur,items)}lastDel=null})});
+let tt=null,undoFn=null;
+function toast(t,fn){$("ttxt").textContent=t;undoFn=fn;$("undo").style.display=fn?"":"none";$("toast").classList.add("on");clearTimeout(tt);tt=setTimeout(()=>$("toast").classList.remove("on"),fn?6000:2500)}
+$("undo").addEventListener("click",()=>{$("toast").classList.remove("on");if(undoFn)undoFn()});
+$("prev").addEventListener("click",()=>{cur=shift(cur,-1);loadMonth()});
+$("next").addEventListener("click",()=>{cur=shift(cur,1);loadMonth()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeSheet();$("ask").classList.remove("on")}});
+
+// ---------- eventi piano e impostazioni ----------
+[["iB","B"],["iP","P"],["iW","W"],["iAC","AC"]].forEach(([id,k])=>$(id).addEventListener("change",e=>{
+  const v=pnum(e.target.value);if(v===undefined){toast("Scrivi solo un numero",null);renderPiano();return}
+  const m=MONTHS[ci].key,d={...(P.months[m]||{})};if(v===null)delete d[k];else d[k]=v;P.months={...P.months,[m]:d};renderPiano();savePiano();toast("Salvato",null)}));
+$("pprev").addEventListener("click",()=>{if(ci>0){ci--;renderPiano()}});
+$("pnext").addEventListener("click",()=>{if(ci<23){ci++;renderPiano()}});
+$("tb").addEventListener("click",e=>{const t=e.target.closest("tr[data-m]");if(!t)return;ci=+t.dataset.m;renderPiano();$("pmlabel").scrollIntoView({behavior:"smooth",block:"center"})});
+$("setsave").addEventListener("click",()=>{const ns=SS();let bad=false;
+  SET.forEach(([k,,,,t])=>{let v=pnum($("s_"+k).value);if(v===undefined){bad=true;return}if(v!==null&&t==="%")v=v/100;if(v===null&&!OPT.includes(k)){bad=true;return}ns[k]=v});
+  if(bad){toast("Controlla i campi: servono numeri",null);return}
+  P.settings=ns;savePiano();renderSet();renderSpese();toast("Impostazioni salvate",null)});
+
+// ---------- computer: un solo aggiornamento dell'Excel ----------
+let desk=null,folder=null,exT=null,busy=false;
+const XL="Piano_Finanze_Rientro_Debiti.xlsx";
+const PY=['"%LOCALAPPDATA%\\Programs\\Python\\Python312\\python.exe"',"py -3","python"];
+function scheduleExcel(){if(!desk||!desk.fs||!excelOk)return;clearTimeout(exT);exT=setTimeout(syncExcel,2500)}
+let excelOk=false;
+async function findFolder(){const home=await desk.os.homedir();
+  for(const d of [home+"/OneDrive/Desktop/Piano Finanze",home+"/Desktop/Piano Finanze"])if(await desk.fs.exists(d+"/"+XL))return d;return null}
+async function loadAllTotals(){
+  if(mode!=="db")return;
+  try{const q=await col().get();q.docs.forEach(d=>{if(d.id.startsWith("m-")){const it=(d.data()||{}).items;if(Array.isArray(it))totals[d.id.slice(2)]=it.reduce((s,i)=>s+(+i.amt||0),0)}})}catch(e){}
+  gotTotals=true;if(view==="piano")renderPiano();
+}
+async function syncExcel(){
+  if(busy)return;busy=true;const st=$("dstat");st.textContent="Aggiorno il file Excel…";
+  try{
+    folder=folder||await findFolder();
+    if(!folder){st.textContent="Non trovo "+XL+" nella cartella 'Piano Finanze' sul Desktop.";return}
+    if(mode!=="db"){const o=localAll();Object.keys(o).forEach(k=>{if(/^\d{4}-\d{2}$/.test(k)&&Array.isArray(o[k]))totals[k]=o[k].reduce((s,i)=>s+(+i.amt||0),0)})}
+    const s=SS(),cells={Impostazioni:{},months:{}};
+    SET.forEach(([k,c])=>cells.Impostazioni[c]=s[k]??null);
+    MONTHS.forEach(m=>{const d=P.months[m.key]||{};cells.months[m.label]={B:num(d.B),P:num(d.P),W:num(d.W),AC:num(d.AC),L:realL(m.key)}});
+    await desk.fs.writeFile(folder+"/piano_app.json",JSON.stringify(cells,null,1),"utf8");
+    await desk.fs.writeFile(folder+"/aggiorna_piano.py",$("pyscript").textContent.replace(/^\n/,""),"utf8");
+    let r=null;
+    for(const p of PY){r=await desk.childProcess.exec(p+" aggiorna_piano.py",{cwd:folder,timeout:60000});const o=(r.stdout||"")+(r.stderr||"");if(r.code===0||/OK:|FILE_APERTO|ERRORE:/.test(o))break}
+    const out=((r.stdout||"")+(r.stderr||"")).trim(),t=new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"});
+    if(out.includes("FILE_APERTO"))st.textContent="Il file Excel è aperto: chiudilo, poi premi Aggiorna Excel.";
+    else if(out.startsWith("OK"))st.textContent="Excel aggiornato alle "+t+" ("+(out.includes("nessuna")?"era già in pari":out.replace(/^OK:\s*/,""))+").";
+    else st.textContent="Aggiornamento non riuscito: "+(out.split(/\r?\n/).pop()||"Python non trovato");
+  }catch(e){st.textContent="Aggiornamento non riuscito: "+(e&&e.message||e)}
+  finally{busy=false}
+}
+function dbtn(t,c,f){const b=document.createElement("button");b.className="btn "+c;b.type="button";b.textContent=t;b.addEventListener("click",f);$("drow").appendChild(b);return b}
+async function ensurePerm(){try{const st=await desk.permissions.state("full-access");if(st==="granted")return true;
+  if(st==="denied"){await desk.permissions.manage();return(await desk.permissions.state("full-access"))==="granted"}
+  const r=await desk.permissions.request(["full-access"]);return r["full-access"]==="granted"}catch(e){$("dstat").textContent="Permesso non disponibile: "+e.message;return false}}
+function drawIcon(){const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d");
+  g.fillStyle="#6a2fd6";g.beginPath();g.roundRect(0,0,256,256,56);g.fill();
+  g.fillStyle="#bfe3ee";g.beginPath();g.roundRect(40,150,176,22,11);g.fill();g.fillStyle="#d6127e";g.beginPath();g.roundRect(40,150,110,22,11);g.fill();
+  g.fillStyle="#fbfbf2";g.font="800 110px Overpass, Arial, sans-serif";g.textAlign="center";g.fillText("€",128,128);return c.toDataURL("image/png")}
+async function whenReady(){for(let i=0;i<40&&mode==="db"&&!(gotPiano&&gotTotals);i++)await new Promise(r=>setTimeout(r,250))}
+async function setupDesktop(){
+  try{desk=await claude.use("desktop")}catch(e){desk=null}
+  if(!desk)return;
+  if(desk.fs){
+    try{desk.app.dock.setIcon(drawIcon()).catch(()=>{})}catch(e){}
+    $("desk").hidden=false;
+    $("dtxt").textContent="Ogni volta che apri l'app sul computer, e dopo ogni modifica, scrive i dati nel file Excel. Prima di salvare fa una copia di sicurezza.";
+    dbtn("Aggiorna Excel","pri",async()=>{if(await ensurePerm()){excelOk=true;await whenReady();syncExcel()}});
+    dbtn("Apri il file Excel","sec",async()=>{try{if(!await ensurePerm())return;folder=folder||await findFolder();if(folder)await desk.shell.openPath(folder+"/"+XL);else $("dstat").textContent="File Excel non trovato."}catch(e){$("dstat").textContent="Non riesco ad aprirlo: "+e.message}});
+    try{const p=await desk.permissions.state("full-access");if(p==="granted"){excelOk=true;await whenReady();syncExcel()}else $("dstat").textContent=p==="denied"?"Accesso ai file negato: premi Aggiorna Excel per riprovare.":"Premi Aggiorna Excel e consenti l'accesso ai file: dalla volta dopo si aggiorna da solo."}catch(e){}
+    return;
+  }
+  let s="unavailable";try{s=await desk.install.state()}catch(e){}
+  if(s==="unavailable")return;
+  $("desk").hidden=false;$("dtitle").textContent="App sul computer";
+  $("dtxt").textContent=s==="installed"?"L'app è installata: aprila sul computer per aggiornare il file Excel.":"Installa l'app sul computer: quando la apri scrive i dati nel file Excel.";
+  const b=dbtn(s==="installed"?"Apri l'app":"Installa sul computer","pri",async()=>{try{const r=s==="installed"&&desk.install.open?await desk.install.open():await desk.install.request();
+    if(r==="installed"){s="installed";b.textContent="Apri l'app"}else if(r==="failed"||r==="unavailable")$("dstat").textContent="Installazione non riuscita: riprova dal menu dell'artifact (Installa come app)."}catch(e){$("dstat").textContent="Installazione non riuscita: "+e.message}});
+}
+
+// ---------- avvio ----------
+try{const l=JSON.parse(localStorage.getItem(LP)||"null");if(l&&l.settings&&l.months)P=l}catch(e){}
+renderSpese();
+{const h=location.hash.slice(1);show(["spese","piano","set"].includes(h)?h:"spese")}
+(async()=>{
+  try{const c=window.claude;db=c&&c.use?await c.use("db"):null;const u=c&&c.use?await c.use("user"):null;uid=u?await u.id():null}catch(e){db=null}
+  if(db&&uid){
+    mode="db";
+    let first=true;
+    col().doc("piano").onSnapshot(async sn=>{
+      if(sn.metadata.fromCache)return;
+      if(sn.exists){const d=sn.data();if(d&&d.settings&&d.months&&(d.updated||0)>=(P.updated||0)){P={settings:{...DEF,...d.settings},months:d.months,updated:d.updated}}else if((P.updated||0)>((d&&d.updated)||0))savePiano()}
+      else if(first){
+        // primo avvio dell'app unica: riprendo i budget già salvati in "Le mie spese"
+        try{const b=await col().doc("budget").get();if(b.exists){const x=b.data()||{},s={...P.settings};
+          if(num(x.svago)!==null)s.sv=+x.svago;if(num(x.tel)!==null)s.tel=+x.tel;if(num(x.altro)!==null)s.alt=+x.altro;
+          if(num(x.cibo)!==null)s.cibo=Math.round(x.cibo*12/52*100)/100;if(num(x.fx_treno)!==null)s.treno=+x.fx_treno;if(num(x.fx_claude)!==null)s.claude=+x.fx_claude;P.settings=s}}catch(e){}
+        savePiano();
+      }
+      first=false;
+      if(!gotPiano){gotPiano=true;loadMonth()}else scheduleExcel();
+      renderSpese();if(view==="piano")renderPiano();if(view==="set"&&!$("v-set").contains(document.activeElement))renderSet();
+    },e=>{$("sync").textContent="Archivio non raggiungibile ("+e.code+")"});
+    loadAllTotals();
+  }else{
+    $("sync").textContent="Solo su questo dispositivo";gotPiano=true;gotTotals=true;
+    const o=localAll();Object.keys(o).forEach(k=>{if(/^\d{4}-\d{2}$/.test(k)&&Array.isArray(o[k]))totals[k]=o[k].reduce((s,i)=>s+(+i.amt||0),0)});
+    loadMonth();
+  }
+  setupDesktop();
+})();
+}
+</script>
+<script type="text/plain" id="pyscript">
+# aggiorna_piano.py - scritto dall'app "Piano e spese". Non modificarlo: l'app lo riscrive ogni volta.
+# Legge piano_app.json e scrive nel file Excel solo le celle che l'app gestisce:
+# Impostazioni (valori in blu) e, nel foglio Piano, le colonne B, P, W, AC e L (spese reali dei mesi chiusi).
+# Non tocca le altre formule. Prima di salvare fa una copia di sicurezza.
+import json, os, shutil, sys
+FILE = "Piano_Finanze_Rientro_Debiti.xlsx"
+CHECK = {"A4": "Stipendio stimato", "A10": "Debito verso la compagna", "A42": "Contanti prelevati", "A52": "Abbonamento treno", "A53": "Abbonamento Claude"}
+def main():
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        from openpyxl import load_workbook
+    except ImportError:
+        print("ERRORE: manca openpyxl. Nel Prompt dei comandi scrivi: py -m pip install openpyxl"); return 1
+    if os.path.exists("~$" + FILE):
+        print("FILE_APERTO"); return 2
+    with open("piano_app.json", encoding="utf-8") as f:
+        data = json.load(f)
+    wb = load_workbook(FILE)
+    imp, pia = wb["Impostazioni"], wb["Piano"]
+    for c, t in CHECK.items():
+        if not str(imp[c].value or "").startswith(t):
+            print("ERRORE: il foglio Impostazioni non e' quello atteso (" + c + "): non scrivo nulla"); return 1
+    if not str(pia["AC5"].value or "").startswith("Costo prelievo") or not str(pia["L5"].value or "").startswith("Spese reali"):
+        print("ERRORE: il foglio Piano non e' quello atteso: non scrivo nulla"); return 1
+    changed = []
+    def put(cell, v, formula=None):
+        old = cell.value
+        if v is None:
+            new = formula
+        else:
+            new = round(float(v), 4)
+            if new == int(new): new = int(new)
+        if isinstance(old, str) and old.startswith("=") and formula is None:
+            return
+        if old != new:
+            cell.value = new; changed.append(cell.coordinate)
+    for c, v in data.get("Impostazioni", {}).items():
+        if c in ("B42", "B43", "B44", "B45", "B46") or v is not None:
+            put(imp[c], v)
+    rows = {str(pia["A%d" % r].value).strip(): r for r in range(6, 30)}
+    for label, m in data.get("months", {}).items():
+        r = rows.get(label)
+        if not r: continue
+        put(pia["B%d" % r], m.get("B"))
+        put(pia["P%d" % r], m.get("P"))
+        put(pia["W%d" % r], m.get("W"))
+        if m.get("L") is not None:
+            put(pia["L%d" % r], m.get("L"))
+        prevz = "0" if r == 6 else "Z%d" % (r - 1)
+        put(pia["AC%d" % r], m.get("AC"), "=IF(%s>=Impostazioni!$B$22,0,Impostazioni!$B$47)" % prevz)
+    if not changed:
+        print("OK: nessuna modifica"); return 0
+    shutil.copy2(FILE, FILE.replace(".xlsx", "_copia_sicurezza.xlsx"))
+    try:
+        wb.save(FILE)
+    except PermissionError:
+        print("FILE_APERTO"); return 2
+    print("OK: %d celle aggiornate" % len(changed)); return 0
+if __name__ == "__main__":
+    sys.exit(main())
+</script>
+</body>
+</html>
